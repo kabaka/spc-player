@@ -57,7 +57,7 @@
     "fake-indexeddb": "^6.2.5",
     "globals": "^16",
     "husky": "^9",
-    "jsdom": "^26",
+    "jsdom": "^31",
     "lint-staged": "^16",
     "prettier": "^3",
     "typescript": "^5",
