@@ -49,7 +49,7 @@
     "@types/react-dom": "^19",
     "@vitejs/plugin-react": "^4",
     "@vitest/coverage-v8": "^5.1.2",
-    "binaryen": "^125.0.0",
+    "binaryen": "^132.0.0",
     "eslint": "^9",
     "eslint-plugin-jsx-a11y": "^6.10.2",
     "eslint-plugin-react-hooks": "^5",
