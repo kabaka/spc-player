@@ -108,8 +108,11 @@ jobs:
       - name: Start PulseAudio null sink (Firefox)
         if: matrix.browser == 'firefox'
         run: |
-          sudo apt-get install -y --no-install-recommends pulseaudio
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends pulseaudio pulseaudio-utils
           pulseaudio --start --exit-idle-time=-1
+          pactl load-module module-null-sink sink_name=ci_null
+          pactl set-default-sink ci_null
           pactl info
       - name: Download dist artifact
         uses: actions/download-artifact@v4

@@ -227,6 +227,7 @@ function installFakeAudioGraph() {
     createGain = () => new FakeNode();
     createAnalyser = () => new FakeNode();
     close = vi.fn(() => Promise.resolve());
+    resume = vi.fn(() => Promise.resolve());
   }
   vi.stubGlobal('AudioContext', FakeAudioContext);
   vi.stubGlobal('AudioWorkletNode', FakeWorkletNode);
@@ -292,6 +293,59 @@ describe('AudioEngine concurrent initialization', () => {
         ([msg]) => (msg as { type: string }).type,
       );
       expect(types).toEqual(['init', 'load-spc']);
+    } finally {
+      await audioEngine.destroy();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('re-sends a load queued behind a failed Init as a fresh Init, with Play', async () => {
+    const { loadDspWasmBytes } = await import('./wasm-loader');
+    vi.mocked(loadDspWasmBytes).mockResolvedValue(new ArrayBuffer(8));
+    const { workletNodes } = installFakeAudioGraph();
+
+    try {
+      await audioEngine.loadSpc(new ArrayBuffer(16), null, 0);
+      await audioEngine.loadSpc(new ArrayBuffer(32), 1_000, 50);
+      audioEngine.play();
+
+      const port = workletNodes[0].port as unknown as {
+        onmessage: ((event: { data: unknown }) => void) | null;
+        postMessage: ReturnType<typeof vi.fn>;
+      };
+      port.postMessage.mockClear();
+
+      // Worklet reports that the first Init failed (before 'ready').
+      port.onmessage?.({
+        data: {
+          type: 'error',
+          code: 'AUDIO_WASM_INIT_FAILED',
+          message: 'dsp_init failed',
+          context: {},
+        },
+      });
+
+      const sent = port.postMessage.mock.calls.map(
+        ([msg]) => msg as { type: string; spcData?: ArrayBuffer },
+      );
+      expect(sent.map((msg) => msg.type)).toEqual(['init', 'play']);
+      expect(sent[0]).toMatchObject({
+        durationSamples: 1_000,
+        fadeOutSamples: 50,
+      });
+      expect(sent[0].spcData?.byteLength).toBe(32);
+
+      // A second failure does not retry again.
+      port.postMessage.mockClear();
+      port.onmessage?.({
+        data: {
+          type: 'error',
+          code: 'AUDIO_WASM_INIT_FAILED',
+          message: 'dsp_init failed',
+          context: {},
+        },
+      });
+      expect(port.postMessage).not.toHaveBeenCalled();
     } finally {
       await audioEngine.destroy();
       vi.unstubAllGlobals();
