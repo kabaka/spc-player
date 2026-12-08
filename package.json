@@ -47,7 +47,7 @@
     "@types/node": "^25.5.0",
     "@types/react": "^19",
     "@types/react-dom": "^19",
-    "@vitejs/plugin-react": "^4",
+    "@vitejs/plugin-react": "^6",
     "@vitest/coverage-v8": "^5.1.2",
     "binaryen": "^125.0.0",
     "eslint": "^9",
