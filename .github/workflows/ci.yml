@@ -158,29 +158,32 @@ jobs:
       - name: Get version from package.json
         id: version
         run: echo "version=$(node -p 'require("./package.json").version')" >> "$GITHUB_OUTPUT"
-      - name: Check if tag exists
+      # Skip when the tag or a release of that name already exists, so re-runs
+      # and later pushes never re-release a version.
+      - name: Check if tag or release exists
         id: tag-check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: v${{ steps.version.outputs.version }}
         run: |
-          if git rev-parse "v${{ steps.version.outputs.version }}" >/dev/null 2>&1; then
+          if git rev-parse --verify --quiet "refs/tags/$TAG" >/dev/null \
+            || gh release view "$TAG" >/dev/null 2>&1; then
             echo "exists=true" >> "$GITHUB_OUTPUT"
           else
             echo "exists=false" >> "$GITHUB_OUTPUT"
           fi
+      # Notes go through a file: interpolating them with ${{ }} let quotes in
+      # commit subjects split them into extra args that gh read as asset paths.
       - name: Generate changelog
         if: steps.tag-check.outputs.exists == 'false'
-        id: changelog
-        run: |
-          CHANGELOG=$(node scripts/generate-changelog.mjs)
-          # Use a delimiter for multiline output
-          EOF=$(dd if=/dev/urandom bs=15 count=1 status=none | base64)
-          echo "body<<$EOF" >> "$GITHUB_OUTPUT"
-          echo "$CHANGELOG" >> "$GITHUB_OUTPUT"
-          echo "$EOF" >> "$GITHUB_OUTPUT"
+        run: node scripts/generate-changelog.mjs > "$RUNNER_TEMP/release-notes.md"
       - name: Create GitHub Release
         if: steps.tag-check.outputs.exists == 'false'
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: v${{ steps.version.outputs.version }}
         run: |
-          gh release create "v${{ steps.version.outputs.version }}" \
-            --title "v${{ steps.version.outputs.version }}" \
-            --notes "${{ steps.changelog.outputs.body }}"
+          gh release create "$TAG" \
+            --target "$GITHUB_SHA" \
+            --title "$TAG" \
+            --notes-file "$RUNNER_TEMP/release-notes.md"
