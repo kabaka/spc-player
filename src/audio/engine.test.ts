@@ -198,3 +198,157 @@ describe('AudioEngine', () => {
     });
   });
 });
+
+function installFakeAudioGraph() {
+  const contexts: unknown[] = [];
+  const workletNodes: FakeNode[] = [];
+  class FakeNode {
+    connect = vi.fn();
+    disconnect = vi.fn();
+    port = { onmessage: null, postMessage: vi.fn() };
+    onprocessorerror = null;
+    fftSize = 0;
+    smoothingTimeConstant = 0;
+  }
+  class FakeWorkletNode extends FakeNode {
+    constructor() {
+      super();
+      workletNodes.push(this);
+    }
+  }
+  class FakeAudioContext {
+    state = 'suspended';
+    sampleRate = 48_000;
+    destination = {};
+    audioWorklet = { addModule: vi.fn(() => Promise.resolve()) };
+    constructor() {
+      contexts.push(this);
+    }
+    createGain = () => new FakeNode();
+    createAnalyser = () => new FakeNode();
+    close = vi.fn(() => Promise.resolve());
+    resume = vi.fn(() => Promise.resolve());
+  }
+  vi.stubGlobal('AudioContext', FakeAudioContext);
+  vi.stubGlobal('AudioWorkletNode', FakeWorkletNode);
+  // loadSpc spawns a checkpoint worker; it is irrelevant here.
+  vi.stubGlobal(
+    'Worker',
+    class {
+      postMessage = vi.fn();
+      terminate = vi.fn();
+      onmessage = null;
+      onerror = null;
+    },
+  );
+  return { contexts, workletNodes };
+}
+
+describe('AudioEngine concurrent initialization', () => {
+  beforeEach(async () => {
+    const { loadDspWasmBytes } = await import('./wasm-loader');
+    vi.mocked(loadDspWasmBytes).mockReset();
+  });
+
+  it('shares one initialization across concurrent init() calls', async () => {
+    const { loadDspWasmBytes } = await import('./wasm-loader');
+    let resolveWasm: ((bytes: ArrayBuffer) => void) | undefined;
+    vi.mocked(loadDspWasmBytes).mockImplementation(
+      () =>
+        new Promise<ArrayBuffer>((resolve) => {
+          resolveWasm = resolve;
+        }),
+    );
+    const { contexts } = installFakeAudioGraph();
+
+    try {
+      const first = audioEngine.init();
+      const second = audioEngine.init();
+      expect(second).toBe(first);
+
+      resolveWasm?.(new ArrayBuffer(8));
+      await Promise.all([first, second]);
+
+      expect(contexts).toHaveLength(1);
+      expect(audioEngine.getAudioChainInfo().state).toBe('suspended');
+    } finally {
+      await audioEngine.destroy();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('posts a single Init when loads race, then sends later loads as load-spc', async () => {
+    const { loadDspWasmBytes } = await import('./wasm-loader');
+    vi.mocked(loadDspWasmBytes).mockResolvedValue(new ArrayBuffer(8));
+    const { workletNodes } = installFakeAudioGraph();
+
+    try {
+      await Promise.all([
+        audioEngine.loadSpc(new ArrayBuffer(16), null, 0),
+        audioEngine.loadSpc(new ArrayBuffer(16), null, 0),
+      ]);
+
+      expect(workletNodes).toHaveLength(1);
+      const types = workletNodes[0].port.postMessage.mock.calls.map(
+        ([msg]) => (msg as { type: string }).type,
+      );
+      expect(types).toEqual(['init', 'load-spc']);
+    } finally {
+      await audioEngine.destroy();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('re-sends a load queued behind a failed Init as a fresh Init, with Play', async () => {
+    const { loadDspWasmBytes } = await import('./wasm-loader');
+    vi.mocked(loadDspWasmBytes).mockResolvedValue(new ArrayBuffer(8));
+    const { workletNodes } = installFakeAudioGraph();
+
+    try {
+      await audioEngine.loadSpc(new ArrayBuffer(16), null, 0);
+      await audioEngine.loadSpc(new ArrayBuffer(32), 1_000, 50);
+      audioEngine.play();
+
+      const port = workletNodes[0].port as unknown as {
+        onmessage: ((event: { data: unknown }) => void) | null;
+        postMessage: ReturnType<typeof vi.fn>;
+      };
+      port.postMessage.mockClear();
+
+      // Worklet reports that the first Init failed (before 'ready').
+      port.onmessage?.({
+        data: {
+          type: 'error',
+          code: 'AUDIO_WASM_INIT_FAILED',
+          message: 'dsp_init failed',
+          context: {},
+        },
+      });
+
+      const sent = port.postMessage.mock.calls.map(
+        ([msg]) => msg as { type: string; spcData?: ArrayBuffer },
+      );
+      expect(sent.map((msg) => msg.type)).toEqual(['init', 'play']);
+      expect(sent[0]).toMatchObject({
+        durationSamples: 1_000,
+        fadeOutSamples: 50,
+      });
+      expect(sent[0].spcData?.byteLength).toBe(32);
+
+      // A second failure does not retry again.
+      port.postMessage.mockClear();
+      port.onmessage?.({
+        data: {
+          type: 'error',
+          code: 'AUDIO_WASM_INIT_FAILED',
+          message: 'dsp_init failed',
+          context: {},
+        },
+      });
+      expect(port.postMessage).not.toHaveBeenCalled();
+    } finally {
+      await audioEngine.destroy();
+      vi.unstubAllGlobals();
+    }
+  });
+});

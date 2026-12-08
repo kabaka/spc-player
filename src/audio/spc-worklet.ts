@@ -456,9 +456,17 @@ class SpcProcessor extends AudioWorkletProcessor {
   private handleMessage(msg: MainToWorklet): void {
     switch (msg.type) {
       case 'init':
-        this.initPromise = this.handleInit(msg).then(() =>
-          this.flushPendingMessages(),
-        );
+        this.initPromise = this.handleInit(msg).then(() => {
+          // A failed init leaves no WASM instance. Drop the commands queued
+          // behind it rather than replaying them after some later init,
+          // where they would apply to a different track. The main thread
+          // re-sends what is still wanted.
+          if (this.wasm === null) {
+            this.pendingMessages = [];
+            return;
+          }
+          this.flushPendingMessages();
+        });
         break;
       case 'load-spc':
         if (this.initPromise !== null && this.wasm === null) {

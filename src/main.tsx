@@ -1,3 +1,5 @@
+// Must run before any module that constructs a Zod schema.
+import './config/zod';
 import './styles/global.css';
 
 import { StrictMode } from 'react';

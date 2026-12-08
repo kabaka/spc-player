@@ -646,3 +646,59 @@ describe('SpcProcessor', () => {
     });
   });
 });
+
+describe('SpcProcessor failed init', () => {
+  it('drops commands queued behind a failed init instead of replaying them later', async () => {
+    const failingWasm = createMockDspExports();
+    vi.mocked(failingWasm.dsp_init).mockReturnValue(-1);
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (vi.spyOn(WebAssembly, 'instantiate') as any).mockResolvedValueOnce({
+      instance: { exports: failingWasm as unknown } as WebAssembly.Instance,
+      module: {} as WebAssembly.Module,
+    });
+
+    const processor = new SpcProcessorClass();
+    const initMsg: MainToWorklet.Init = {
+      type: 'init',
+      version: PROTOCOL_VERSION,
+      wasmBytes: new ArrayBuffer(0),
+      spcData: new ArrayBuffer(0),
+      outputSampleRate: DSP_SAMPLE_RATE,
+      resamplerMode: 0,
+      interpolationMode: 0,
+      durationSamples: null,
+      fadeOutSamples: 0,
+    };
+
+    sendMessage(processor, initMsg);
+    // Queued while the failing init is in flight.
+    sendMessage(processor, {
+      type: 'load-spc',
+      spcData: new ArrayBuffer(0),
+      durationSamples: null,
+      fadeOutSamples: 0,
+    });
+    sendMessage(processor, { type: 'play' });
+    await flushPromises();
+
+    expect(getPostedMessages(processor)).toContainEqual(
+      expect.objectContaining({
+        type: 'error',
+        code: 'AUDIO_WASM_INIT_FAILED',
+      }),
+    );
+
+    // A later, successful init must not replay the stale load or play.
+    const goodWasm = createMockDspExports();
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (vi.spyOn(WebAssembly, 'instantiate') as any).mockResolvedValueOnce({
+      instance: { exports: goodWasm as unknown } as WebAssembly.Instance,
+      module: {} as WebAssembly.Module,
+    });
+    sendMessage(processor, initMsg);
+    await flushPromises();
+
+    expect(goodWasm.dsp_init).toHaveBeenCalledTimes(1);
+    expect(processor.isPlaying).toBe(false);
+  });
+});

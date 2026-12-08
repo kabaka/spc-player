@@ -85,10 +85,29 @@ class AudioEngine {
   // Instrument mode gain node (inserted between worklet and main gain)
   private instrumentGainNode: GainNode | null = null;
 
-  /** Initialize: compile WASM, create AudioContext, load worklet, create audio graph. */
-  async init(): Promise<void> {
-    if (this.isInitialized) return;
+  /** In-flight initialization, shared by concurrent init() callers. */
+  private initPromise: Promise<void> | null = null;
 
+  /**
+   * Initialize: compile WASM, create AudioContext, load worklet, create audio graph.
+   *
+   * Single-flight: concurrent callers (e.g. a file load and a Play click
+   * racing during the async worklet load) share one initialization. Without
+   * this, a second call creates a second AudioContext and overwrites the
+   * first while its addModule() is still pending, so the worklet node is
+   * constructed against a context whose processor is not yet registered.
+   */
+  init(): Promise<void> {
+    if (this.isInitialized) return Promise.resolve();
+    if (!this.initPromise) {
+      this.initPromise = this.initialize().finally(() => {
+        this.initPromise = null;
+      });
+    }
+    return this.initPromise;
+  }
+
+  private async initialize(): Promise<void> {
     try {
       // 1. Fetch raw WASM bytes (worklet compiles + instantiates)
       this.wasmBytes = await loadDspWasmBytes();
@@ -178,7 +197,7 @@ class AudioEngine {
     const port = this.workletNode.port;
     const actualSampleRate = this.audioContext.sampleRate;
 
-    if (!this.hasWorkletReceived()) {
+    if (!this.hasWorkletReceived() && !this.workletInitPosted) {
       const msg: MainToWorklet.Init = {
         type: 'init',
         version: PROTOCOL_VERSION,
@@ -195,8 +214,12 @@ class AudioEngine {
       // remains available for future loadSpc calls after destroy/re-init.
       // spcData is transferred (zero-copy) since the caller is done with it.
       port.postMessage(msg, [spcData]);
+      this.workletInitPosted = true;
+      this.loadQueuedBehindInit = null;
     } else {
-      // Subsequent load — worklet already has WASM instance
+      // Subsequent load — the worklet has (or is building) its WASM
+      // instance. If init is still in flight, the worklet queues this
+      // message and applies it once init completes.
       const msg: MainToWorklet.LoadSpc = {
         type: 'load-spc',
         spcData,
@@ -205,6 +228,9 @@ class AudioEngine {
       };
 
       port.postMessage(msg, [spcData]);
+      if (!this.hasWorkletReceived()) {
+        this.loadQueuedBehindInit = { durationSamples, fadeOutSamples };
+      }
     }
 
     resetAudioStateBuffer();
@@ -769,6 +795,7 @@ class AudioEngine {
       };
 
       this.workletNode.port.postMessage(initMsg);
+      this.workletInitPosted = true;
 
       await initReady;
 
@@ -822,6 +849,24 @@ class AudioEngine {
 
   /** Whether the worklet has received at least one Init message with WASM. */
   private hasWorkletReceivedInit = false;
+
+  /**
+   * Whether an Init message has been posted and not yet failed. Prevents a
+   * second Init while the first is still in flight: the worklet would
+   * re-initialize after processing queued commands and reset isPlaying,
+   * silently dropping a Play issued during the load.
+   */
+  private workletInitPosted = false;
+
+  /**
+   * Timing of the newest load sent as load-spc while Init was still in
+   * flight (its SPC data is this.spcData). If that Init fails, the worklet
+   * drops the queued load, so it is re-sent as a fresh Init.
+   */
+  private loadQueuedBehindInit: {
+    durationSamples: number | null;
+    fadeOutSamples: number;
+  } | null = null;
 
   private hasWorkletReceived(): boolean {
     return this.hasWorkletReceivedInit;
@@ -951,10 +996,46 @@ class AudioEngine {
 
   /** Map worklet error codes to error factories and report. */
   private handleWorkletError(msg: WorkletToMain.Error): void {
+    // An error before the worklet acknowledged Init means Init failed.
+    if (!this.hasWorkletReceivedInit) {
+      this.workletInitPosted = false;
+      this.retryQueuedLoadAsInit();
+    }
+
     if (msg.code === 'SPC_INVALID_DATA') {
       reportError(spcParseError('SPC_INVALID_DATA', msg.context));
     } else {
       reportError(audioPipelineError(msg.code, msg.context));
+    }
+  }
+
+  /**
+   * After a failed Init, re-send the newest load that was queued behind it
+   * (the worklet discarded it) as a fresh Init, then restore Play if the
+   * user asked for playback. Retries at most once per queued load.
+   */
+  private retryQueuedLoadAsInit(): void {
+    const queued = this.loadQueuedBehindInit;
+    this.loadQueuedBehindInit = null;
+    if (!queued || !this.workletNode || !this.audioContext) return;
+    if (!this.wasmBytes || !this.spcData) return;
+
+    const spcData = this.spcData.slice(0);
+    const msg: MainToWorklet.Init = {
+      type: 'init',
+      version: PROTOCOL_VERSION,
+      wasmBytes: this.wasmBytes,
+      spcData,
+      outputSampleRate: this.audioContext.sampleRate,
+      resamplerMode: DEFAULT_RESAMPLER_MODE,
+      interpolationMode: DEFAULT_INTERPOLATION_MODE,
+      durationSamples: queued.durationSamples,
+      fadeOutSamples: queued.fadeOutSamples,
+    };
+    this.workletNode.port.postMessage(msg, [spcData]);
+    this.workletInitPosted = true;
+    if (this.userIntentPlaying) {
+      this.postCommand({ type: 'play' });
     }
   }
 
@@ -1128,6 +1209,8 @@ class AudioEngine {
     this.userIntentPlaying = false;
     this.suspendedByVisibility = false;
     this.hasWorkletReceivedInit = false;
+    this.workletInitPosted = false;
+    this.loadQueuedBehindInit = null;
   }
 
   // -----------------------------------------------------------------------

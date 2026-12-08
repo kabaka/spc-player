@@ -75,10 +75,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Firefox disabled in CI due to known test failures (kept in playwright.config.ts for local testing)
-        browser: [chromium, webkit]
+        browser: [chromium, firefox, webkit]
         include:
           - browser: chromium
+            continue-on-error: false
+          - browser: firefox
             continue-on-error: false
           - browser: webkit
             continue-on-error: false
@@ -102,6 +103,17 @@ jobs:
       - name: Install Playwright OS dependencies
         if: steps.playwright-cache.outputs.cache-hit == 'true'
         run: npx playwright install-deps ${{ matrix.browser }}
+      # Headless Firefox needs an audio backend: with no sound device its
+      # AudioContext never leaves 'suspended'. Provide a PulseAudio null sink.
+      - name: Start PulseAudio null sink (Firefox)
+        if: matrix.browser == 'firefox'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends pulseaudio pulseaudio-utils
+          pulseaudio --start --exit-idle-time=-1
+          pactl load-module module-null-sink sink_name=ci_null
+          pactl set-default-sink ci_null
+          pactl info
       - name: Download dist artifact
         uses: actions/download-artifact@v4
         with:
