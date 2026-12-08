@@ -198,3 +198,103 @@ describe('AudioEngine', () => {
     });
   });
 });
+
+function installFakeAudioGraph() {
+  const contexts: unknown[] = [];
+  const workletNodes: FakeNode[] = [];
+  class FakeNode {
+    connect = vi.fn();
+    disconnect = vi.fn();
+    port = { onmessage: null, postMessage: vi.fn() };
+    onprocessorerror = null;
+    fftSize = 0;
+    smoothingTimeConstant = 0;
+  }
+  class FakeWorkletNode extends FakeNode {
+    constructor() {
+      super();
+      workletNodes.push(this);
+    }
+  }
+  class FakeAudioContext {
+    state = 'suspended';
+    sampleRate = 48_000;
+    destination = {};
+    audioWorklet = { addModule: vi.fn(() => Promise.resolve()) };
+    constructor() {
+      contexts.push(this);
+    }
+    createGain = () => new FakeNode();
+    createAnalyser = () => new FakeNode();
+    close = vi.fn(() => Promise.resolve());
+  }
+  vi.stubGlobal('AudioContext', FakeAudioContext);
+  vi.stubGlobal('AudioWorkletNode', FakeWorkletNode);
+  // loadSpc spawns a checkpoint worker; it is irrelevant here.
+  vi.stubGlobal(
+    'Worker',
+    class {
+      postMessage = vi.fn();
+      terminate = vi.fn();
+      onmessage = null;
+      onerror = null;
+    },
+  );
+  return { contexts, workletNodes };
+}
+
+describe('AudioEngine concurrent initialization', () => {
+  beforeEach(async () => {
+    const { loadDspWasmBytes } = await import('./wasm-loader');
+    vi.mocked(loadDspWasmBytes).mockReset();
+  });
+
+  it('shares one initialization across concurrent init() calls', async () => {
+    const { loadDspWasmBytes } = await import('./wasm-loader');
+    let resolveWasm: ((bytes: ArrayBuffer) => void) | undefined;
+    vi.mocked(loadDspWasmBytes).mockImplementation(
+      () =>
+        new Promise<ArrayBuffer>((resolve) => {
+          resolveWasm = resolve;
+        }),
+    );
+    const { contexts } = installFakeAudioGraph();
+
+    try {
+      const first = audioEngine.init();
+      const second = audioEngine.init();
+      expect(second).toBe(first);
+
+      resolveWasm?.(new ArrayBuffer(8));
+      await Promise.all([first, second]);
+
+      expect(contexts).toHaveLength(1);
+      expect(audioEngine.getAudioChainInfo().state).toBe('suspended');
+    } finally {
+      await audioEngine.destroy();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('posts a single Init when loads race, then sends later loads as load-spc', async () => {
+    const { loadDspWasmBytes } = await import('./wasm-loader');
+    vi.mocked(loadDspWasmBytes).mockResolvedValue(new ArrayBuffer(8));
+    const { workletNodes } = installFakeAudioGraph();
+
+    try {
+      await Promise.all([
+        audioEngine.loadSpc(new ArrayBuffer(16), null, 0),
+        audioEngine.loadSpc(new ArrayBuffer(16), null, 0),
+      ]);
+
+      expect(workletNodes).toHaveLength(1);
+      const types = workletNodes[0].port.postMessage.mock.calls.map(
+        ([msg]) => (msg as { type: string }).type,
+      );
+      expect(types).toEqual(['init', 'load-spc']);
+    } finally {
+      await audioEngine.destroy();
+      vi.unstubAllGlobals();
+    }
+  });
+});
