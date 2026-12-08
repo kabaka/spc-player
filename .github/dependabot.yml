@@ -17,7 +17,7 @@ updates:
     schedule:
       interval: weekly
       day: monday
-      time: "13:00"
+      time: '13:00'
       timezone: Etc/UTC
     cooldown:
       default-days: 7
@@ -32,17 +32,17 @@ updates:
       npm-minor-and-patch:
         applies-to: version-updates
         update-types: [minor, patch]
-        patterns: ["*"]
+        patterns: ['*']
       npm-security:
         applies-to: security-updates
-        patterns: ["*"]
+        patterns: ['*']
 
   - package-ecosystem: cargo
     directory: /
     schedule:
       interval: weekly
       day: monday
-      time: "13:00"
+      time: '13:00'
       timezone: Etc/UTC
     cooldown:
       default-days: 7
@@ -54,28 +54,27 @@ updates:
       rust-minor-and-patch:
         applies-to: version-updates
         update-types: [minor, patch]
-        patterns: ["*"]
+        patterns: ['*']
       rust-security:
         applies-to: security-updates
-        patterns: ["*"]
+        patterns: ['*']
 
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: weekly
       day: monday
-      time: "13:00"
+      time: '13:00'
       timezone: Etc/UTC
     cooldown:
       default-days: 7
-      semver-major-days: 14
     commit-message:
       prefix: ci
     groups:
       actions-minor-and-patch:
         applies-to: version-updates
         update-types: [minor, patch]
-        patterns: ["*"]
+        patterns: ['*']
       actions-security:
         applies-to: security-updates
-        patterns: ["*"]
+        patterns: ['*']
