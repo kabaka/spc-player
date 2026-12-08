@@ -55,7 +55,7 @@
     "eslint-plugin-react-hooks": "^5",
     "eslint-plugin-simple-import-sort": "^12.1.1",
     "fake-indexeddb": "^6.2.5",
-    "globals": "^16",
+    "globals": "^17",
     "husky": "^9",
     "jsdom": "^26",
     "lint-staged": "^16",
