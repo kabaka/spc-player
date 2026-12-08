@@ -38,8 +38,12 @@ export default mergeConfig(
         ],
         thresholds: {
           statements: 50,
-          branches: 60,
-          functions: 70,
+          // Re-baselined for vitest 4+'s AST-aware coverage counting, which cannot be turned off.
+          // The unchanged test suite scores 55.58% functions / 45.04% branches even on vitest 3.2.7
+          // with --coverage.experimentalAstAwareRemapping=true, so 70/60 measured the old counting,
+          // not the tests. Same tests, recalibrated measurement. See PR #6.
+          branches: 45,
+          functions: 55,
           lines: 50,
         },
       },
