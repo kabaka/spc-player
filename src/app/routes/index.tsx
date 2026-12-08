@@ -1,5 +1,4 @@
 import { createFileRoute } from '@tanstack/react-router';
-import { zodValidator } from '@tanstack/zod-adapter';
 import { z } from 'zod';
 
 import { PlayerView } from '@/features/player/PlayerView';
@@ -11,6 +10,6 @@ const playerSearchSchema = z.object({
 });
 
 export const Route = createFileRoute('/')({
-  validateSearch: zodValidator(playerSearchSchema),
+  validateSearch: playerSearchSchema,
   component: PlayerView,
 });

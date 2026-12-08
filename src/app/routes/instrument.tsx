@@ -1,5 +1,4 @@
 import { createFileRoute } from '@tanstack/react-router';
-import { zodValidator } from '@tanstack/zod-adapter';
 import { z } from 'zod';
 
 import { InstrumentView } from '@/features/instrument/InstrumentView';
@@ -9,6 +8,6 @@ const instrumentSearchSchema = z.object({
 });
 
 export const Route = createFileRoute('/instrument')({
-  validateSearch: zodValidator(instrumentSearchSchema),
+  validateSearch: instrumentSearchSchema,
   component: InstrumentView,
 });

@@ -144,7 +144,6 @@ export default defineConfig({
           }
           if (
             id.includes('node_modules/@tanstack/react-router') ||
-            id.includes('node_modules/@tanstack/zod-adapter') ||
             id.includes('node_modules/zod')
           ) {
             return 'router-vendor';
