@@ -127,7 +127,7 @@ jobs:
     environment:
       name: github-pages
     steps:
-      - uses: actions/deploy-pages@v4
+      - uses: actions/deploy-pages@v5
 
   release:
     if: github.ref == 'refs/heads/main'
