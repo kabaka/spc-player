@@ -40,7 +40,7 @@
   "devDependencies": {
     "@eslint/js": "^9",
     "@playwright/test": "^1.65.2",
-    "@soundtouchjs/audio-worklet": "^1.0.8",
+    "@soundtouchjs/audio-worklet": "^2.1.1",
     "@tanstack/router-plugin": "^1",
     "@testing-library/jest-dom": "^6",
     "@testing-library/react": "^16",
