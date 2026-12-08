@@ -1,5 +1,4 @@
 import { createFileRoute } from '@tanstack/react-router';
-import { zodValidator } from '@tanstack/zod-adapter';
 import { z } from 'zod';
 
 import { AnalysisView } from '@/features/analysis/AnalysisView';
@@ -13,6 +12,6 @@ const analysisSearchSchema = z.object({
 });
 
 export const Route = createFileRoute('/analysis')({
-  validateSearch: zodValidator(analysisSearchSchema),
+  validateSearch: analysisSearchSchema,
   component: AnalysisView,
 });

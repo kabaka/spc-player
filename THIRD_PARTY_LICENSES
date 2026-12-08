@@ -27,11 +27,6 @@ package name, license type, and a brief description.
 - **Copyright:** Tanner Linsley
 - **Description:** Type-safe client-side router for React
 
-### TanStack Zod Adapter (`@tanstack/zod-adapter`)
-- **License:** MIT
-- **Copyright:** Tanner Linsley
-- **Description:** Zod schema integration for TanStack Router search params
-
 ### Radix UI (`radix-ui`)
 - **License:** MIT
 - **Copyright:** WorkOS

@@ -321,3 +321,7 @@ Hash routing avoids all of these. The tradeoff (less clean URLs, no SSR compatib
 - [ADR-0005](0005-state-management-architecture.md) — Defines the URL-drives-store synchronization pattern and Zustand store topology that this ADR's URL schema integrates with.
 - [ADR-0004](0004-css-methodology.md) — CSS Modules methodology; route components use CSS Modules for view-level styles.
 - [ADR-0009](0009-bundler-configuration.md) — Vite configuration; the TanStack Router Vite plugin integrates into the Vite build pipeline defined there.
+
+## Amendment: Zod v4 (2026-12-08)
+
+Zod was upgraded from v3 to v4 to pick up a security fix that is only available in v4 (4.6.6). `@tanstack/zod-adapter` requires Zod v3 and has no v4 release, and TanStack Router accepts Zod v4 schemas directly through Standard Schema. The adapter was therefore removed, and routes now pass their schema straight to `validateSearch` (for example, `validateSearch: playerSearchSchema`). The `zodValidator`/`fallback` example above shows the v3 adapter API. The rest of this decision is unchanged.
