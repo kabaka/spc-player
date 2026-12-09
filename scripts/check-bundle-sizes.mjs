@@ -20,9 +20,10 @@ const BUDGETS = {
   // offsets ~8–10 KB from the critical path. Beyond 250 KB warrants
   // architectural review. See ADR-0018.
   totalJs: 250 * 1024,
-  // React 19 + ReactDOM naturally produces ~59-61 KB gzipped.
-  // 65 KB gives headroom without masking real regressions.
-  reactVendor: 65 * 1024, // 65 KB gzipped
+  // React 19.3 + ReactDOM produces ~66 KB gzipped (19.2 was ~58 KB; the
+  // 19.3 react-dom client build is ~17% larger). 70 KB gives headroom
+  // without masking real regressions.
+  reactVendor: 70 * 1024, // 70 KB gzipped
   largestRoute: 50 * 1024, // 50 KB gzipped
 };
 
