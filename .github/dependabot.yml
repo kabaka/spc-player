@@ -25,6 +25,11 @@ updates:
     open-pull-requests-limit: 10
     # Raise the range in package.json too, so declared versions stay honest.
     versioning-strategy: increase
+    # typescript-eslint does not support TypeScript 7 yet. Remove this ignore
+    # once a typescript-eslint release accepts TypeScript 7.
+    ignore:
+      - dependency-name: typescript
+        versions: ['>=7']
     commit-message:
       prefix: chore(deps)
       prefix-development: chore(deps-dev)
