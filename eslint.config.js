@@ -16,7 +16,10 @@ export default tseslint.config(
       'simple-import-sort': simpleImportSort,
     },
     rules: {
-      ...reactHooks.configs.recommended.rules,
+      // The rules eslint-plugin-react-hooks v5's recommended preset supplied.
+      // v7's preset adds React Compiler rules; adopting those is separate work.
+      'react-hooks/rules-of-hooks': 'error',
+      'react-hooks/exhaustive-deps': 'warn',
       '@typescript-eslint/consistent-type-imports': 'error',
       '@typescript-eslint/no-unused-vars': [
         'error',

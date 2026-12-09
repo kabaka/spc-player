@@ -160,6 +160,12 @@ export default defineConfig({
           if (id.includes('node_modules/libflacjs')) {
             return 'libflac-encoder';
           }
+          // Name the lazily loaded SoundTouchJS chunk explicitly: v2 ships
+          // from a `.dist/` folder, which would otherwise yield a hidden
+          // `.dist-*.js` filename that static hosts may not serve.
+          if (id.includes('node_modules/@soundtouchjs/audio-worklet')) {
+            return 'tempo-vendor';
+          }
         },
       },
     },
