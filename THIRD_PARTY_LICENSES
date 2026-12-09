@@ -42,13 +42,13 @@ package name, license type, and a brief description.
 - **Copyright:** DFKI GmbH (based on FLAC encoder by Josh Coalson, Xiph.Org Foundation)
 - **Description:** FLAC audio encoder/decoder compiled to JavaScript
 
-### @soundtouchjs/audio-worklet
-- **License:** LGPL-2.1
+### @soundtouchjs/audio-worklet (with @soundtouchjs/core, worklet-base, interpolation-strategy-lanczos)
+- **License:** MPL-2.0
 - **Copyright:** Steve 'Cutter' Blades
 - **Description:** Pitch-independent tempo/speed adjustment via AudioWorklet.
-  LGPL-2.1 requires that users can replace the library with a modified
-  version. This is satisfied by dynamic `import()` loading in a separate
-  Vite chunk — the library is never statically linked into the main bundle.
+  MPL-2.0 is file-level copyleft: the library's files stay under MPL-2.0 and
+  their source must remain available. The library is loaded by dynamic
+  `import()` in a separate Vite chunk and is not modified here.
 
 ### wasm-media-encoders
 - **License:** MIT

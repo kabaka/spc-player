@@ -74,7 +74,7 @@ class AudioEngine {
   private checkpointIntervalSamples = 5 * DSP_SAMPLE_RATE;
   private checkpointMaxCheckpoints = 120;
 
-  // SoundTouch state (LGPL-2.1 — loaded via dynamic import, separate chunk)
+  // SoundTouch state (MPL-2.0 — loaded via dynamic import, separate chunk)
   private soundTouchNode: SoundTouchNodeType | null = null;
   private soundTouchModule: SoundTouchModule | null = null;
   private soundTouchRegistered = false;
@@ -316,11 +316,8 @@ class AudioEngine {
 
       await this.engageSoundTouch();
       if (this.soundTouchNode) {
-        this.soundTouchNode.tempo.setValueAtTime(
-          clamped,
-          this.audioContext?.currentTime ?? 0,
-        );
         this.currentTempo = clamped;
+        this.applySoundTouchParams();
       }
     } catch (err) {
       console.warn('SoundTouch engage failed, falling back', err);
@@ -349,11 +346,8 @@ class AudioEngine {
 
       await this.engageSoundTouch();
       if (this.soundTouchNode) {
-        this.soundTouchNode.pitch.setValueAtTime(
-          clamped,
-          this.audioContext?.currentTime ?? 0,
-        );
         this.currentPitch = clamped;
+        this.applySoundTouchParams();
       }
     } catch (err) {
       console.warn('SoundTouch engage failed, falling back', err);
@@ -810,11 +804,6 @@ class AudioEngine {
         Math.abs(this.currentPitch - 1.0) >= 0.001;
       if (hadSoundTouch && this.soundTouchModule) {
         await this.engageSoundTouch();
-        if (this.soundTouchNode) {
-          const now = this.audioContext.currentTime;
-          this.soundTouchNode.tempo.setValueAtTime(this.currentTempo, now);
-          this.soundTouchNode.pitch.setValueAtTime(this.currentPitch, now);
-        }
       }
 
       // 9. Resume playback if it was playing
@@ -1218,13 +1207,13 @@ class AudioEngine {
   // -----------------------------------------------------------------------
 
   /**
-   * Lazily load and initialize SoundTouchJS (LGPL-2.1 — separate chunk via
+   * Lazily load and initialize SoundTouchJS (MPL-2.0 — separate chunk via
    * dynamic import). Creates the SoundTouchNode and inserts it into the graph.
    */
   private async ensureSoundTouchLoaded(): Promise<void> {
     if (!this.audioContext) return;
 
-    // 1. Dynamic import (LGPL compliance — separate Vite chunk)
+    // 1. Dynamic import (keeps the library in its own Vite chunk)
     if (!this.soundTouchModule) {
       this.soundTouchModule = await import('@soundtouchjs/audio-worklet');
     }
@@ -1244,16 +1233,16 @@ class AudioEngine {
 
     // 3. Create node if absent
     if (!this.soundTouchNode) {
-      this.soundTouchNode = new this.soundTouchModule.SoundTouchNode(
-        this.audioContext,
-      );
+      this.soundTouchNode = new this.soundTouchModule.SoundTouchNode({
+        context: this.audioContext,
+      });
     }
   }
 
   /**
    * Insert SoundTouchNode into the audio graph:
    *   WorkletNode → SoundTouchNode → GainNode → destination
-   * Worklet always runs at 1.0× — SoundTouch handles time-stretching.
+   * The worklet runs at the tempo factor and SoundTouch corrects the pitch.
    */
   private async engageSoundTouch(): Promise<void> {
     if (!this.workletNode || !this.gainNode) return;
@@ -1280,8 +1269,21 @@ class AudioEngine {
     this.workletNode.connect(this.soundTouchNode);
     this.soundTouchNode.connect(this.gainNode);
 
-    // Worklet MUST run at 1.0× — SoundTouch does the time-stretching
-    this.postCommand({ type: 'set-speed', factor: 1.0 });
+    this.applySoundTouchParams();
+  }
+
+  /**
+   * Apply the current tempo and pitch. SoundTouchJS v2 has no tempo param:
+   * the source (the worklet) runs at the tempo factor, and the node's
+   * playbackRate mirrors it so the processor divides the pitch shift back out.
+   */
+  private applySoundTouchParams(): void {
+    if (!this.soundTouchNode) return;
+
+    const now = this.audioContext?.currentTime ?? 0;
+    this.soundTouchNode.playbackRate.setValueAtTime(this.currentTempo, now);
+    this.soundTouchNode.pitch.setValueAtTime(this.currentPitch, now);
+    this.postCommand({ type: 'set-speed', factor: this.currentTempo });
   }
 
   /**
@@ -1339,9 +1341,7 @@ class AudioEngine {
       this.soundTouchNode.connect(this.gainNode);
 
       // Restore tempo/pitch values
-      const now = this.audioContext.currentTime;
-      this.soundTouchNode.tempo.setValueAtTime(this.currentTempo, now);
-      this.soundTouchNode.pitch.setValueAtTime(this.currentPitch, now);
+      this.applySoundTouchParams();
     } else {
       // Direct path (SoundTouch not active or not loaded)
       this.workletNode.connect(this.gainNode);
