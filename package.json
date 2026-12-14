@@ -42,7 +42,7 @@
     "@playwright/test": "^1.65.2",
     "@soundtouchjs/audio-worklet": "^2.1.1",
     "@tanstack/router-plugin": "^1",
-    "@testing-library/jest-dom": "^6",
+    "@testing-library/jest-dom": "^8",
     "@testing-library/react": "^16",
     "@types/node": "^26.6.11",
     "@types/react": "^19",
