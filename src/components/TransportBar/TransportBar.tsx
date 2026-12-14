@@ -161,7 +161,7 @@ export function TransportBar() {
 
       if (currentIndex === -1) return;
 
-      let nextIndex: number | null = null;
+      let nextIndex: number;
 
       switch (e.key) {
         case 'ArrowRight':

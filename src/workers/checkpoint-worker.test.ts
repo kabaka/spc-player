@@ -93,14 +93,14 @@ describe('checkpoint worker timeout logic', () => {
 
   it('cancellation clears timeout and resets progress', () => {
     // Simulate the cancelCheckpointPrecompute logic
-    let workerTimeout: ReturnType<typeof setTimeout> | null = null;
     let progress = 0.5;
     let worker: { terminated: boolean } | null = { terminated: false };
 
     // Set up as spawnCheckpointWorker would
-    workerTimeout = setTimeout(() => {
+    let workerTimeout: ReturnType<typeof setTimeout> | null = setTimeout(() => {
       /* noop */
     }, 60_000);
+    expect(progress).toBe(0.5);
 
     // Cancel
     if (workerTimeout !== null) {

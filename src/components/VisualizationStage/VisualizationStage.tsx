@@ -121,7 +121,7 @@ export function VisualizationStage({
   const handleTabKeyDown = useCallback(
     (e: React.KeyboardEvent<HTMLButtonElement>) => {
       const currentIndex = TABS.findIndex((t) => t.mode === effectiveMode);
-      let nextIndex = currentIndex;
+      let nextIndex: number;
 
       switch (e.key) {
         case 'ArrowRight':

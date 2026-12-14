@@ -80,7 +80,7 @@ export function LoopMarkers({ maxTime }: LoopMarkersProps) {
       if (!loopRegion) return;
 
       const step = e.shiftKey ? ARROW_SHIFT_STEP_SECONDS : ARROW_STEP_SECONDS;
-      let delta = 0;
+      let delta: number;
 
       switch (e.key) {
         case 'ArrowRight':
