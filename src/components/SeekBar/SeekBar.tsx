@@ -351,7 +351,7 @@ export function SeekBar({
     (e: KeyboardEvent<HTMLInputElement>) => {
       if (disabled || totalSeconds <= 0) return;
 
-      let newSeconds: number | null = null;
+      let newSeconds: number | null;
 
       switch (e.key) {
         case 'ArrowLeft':
@@ -495,7 +495,7 @@ export function SeekBar({
       const currentTime =
         marker === 'A' ? loopRegion.startTime : loopRegion.endTime;
       const step = e.shiftKey ? MARKER_SHIFT_STEP : MARKER_ARROW_STEP;
-      let newTime: number | null = null;
+      let newTime: number | null;
 
       switch (e.key) {
         case 'ArrowLeft':

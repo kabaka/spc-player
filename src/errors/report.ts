@@ -81,7 +81,7 @@ export function reportError(
 
   // Map error codes to toast severity per ADR-0015.
   // The switch is exhaustive so TypeScript catches missing codes.
-  let severity: ToastSeverity | null = null;
+  let severity: ToastSeverity | null;
 
   switch (error.code) {
     // — Action banners: require user intervention (error severity, manual dismiss) —
